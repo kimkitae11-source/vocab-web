@@ -1,13 +1,14 @@
 /**
- * 📚 단어장 웹앱 - App.jsx (v3 파란 톤 - 복구판)
+ * 📚 단어장 웹앱 - App.jsx (v5 모바일 반응형)
  *
- * 그린 톤(v4) 적용 전 상태로 복구한 버전입니다.
+ * v5 변경사항:
+ * 📱 모바일 반응형 추가!
+ *    - 폰 (768px 이하): 카드 형태로 표시
+ *    - 노트북 (768px 초과): 테이블 형태로 표시
+ * 🎨 폰에 최적화된 카드 디자인
+ * ✅ 자동 번역 방지 메타 태그
  *
- * v3 특징:
- * ✅ 파란 톤 디자인
- * ✅ 의미/예문 좌측 정렬 + 줄바꿈 보존
- * ✅ 관리 버튼 세로 1열 정렬
- * ✅ Firebase Auth + Firestore 동기화
+ * 화면 크기 자동 감지 → 적절한 레이아웃 표시
  */
 
 import { useState, useEffect } from 'react';
@@ -53,6 +54,19 @@ const fmtDate = iso => {
   return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
 };
 
+// 화면 크기 감지 hook
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth <= 768
+  );
+  useEffect(() => {
+    const handler = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', handler);
+    return () => window.removeEventListener('resize', handler);
+  }, []);
+  return isMobile;
+}
+
 const SEEDS = [
   {
     word: 'It depends on ~',
@@ -86,6 +100,8 @@ function VocabApp({ user }) {
   const [inW, setInW] = useState('');
   const [inM, setInM] = useState('');
   const [inE, setInE] = useState('');
+
+  const isMobile = useIsMobile();
 
   const uid = user.uid;
   const wordsCol = collection(db, 'users', uid, 'words');
@@ -206,22 +222,25 @@ function VocabApp({ user }) {
   );
 
   return (
-    <div style={s.root}>
-      <header style={s.header}>
+    <div style={s.root} translate="no" className="notranslate">
+
+      <header style={isMobile ? s.headerMobile : s.header}>
         <div style={s.brand}>📚 단어장</div>
         <div style={s.headerRight}>
-          <span style={s.userEmail}>{user.email}</span>
-          <button style={s.logoutBtn} onClick={handleLogout}>🚪 로그아웃</button>
+          {!isMobile && <span style={s.userEmail}>{user.email}</span>}
+          <button style={s.logoutBtn} onClick={handleLogout}>
+            {isMobile ? '🚪' : '🚪 로그아웃'}
+          </button>
         </div>
       </header>
 
-      <div style={s.toolbar}>
+      <div style={isMobile ? s.toolbarMobile : s.toolbar}>
         <div style={s.tabs}>
           <button
             style={{ ...s.tab, ...(filter === 'due' ? s.tabActive : {}) }}
             onClick={() => setFilter('due')}
           >
-            📊 오늘 복습 ({dueCount})
+            📊 오늘 ({dueCount})
           </button>
           <button
             style={{ ...s.tab, ...(filter === 'all' ? s.tabActive : {}) }}
@@ -230,10 +249,12 @@ function VocabApp({ user }) {
             📚 전체 ({words.length})
           </button>
         </div>
-        <button style={s.addBtn} onClick={openAdd}>＋ 단어 추가</button>
+        <button style={isMobile ? s.addBtnMobile : s.addBtn} onClick={openAdd}>
+          {isMobile ? '＋' : '＋ 단어 추가'}
+        </button>
       </div>
 
-      <main style={s.main}>
+      <main style={isMobile ? s.mainMobile : s.main}>
         {sorted.length === 0 ? (
           <div style={s.empty}>
             <div style={{ fontSize: 48, marginBottom: 12 }}>📖</div>
@@ -243,6 +264,66 @@ function VocabApp({ user }) {
             <div style={{ marginTop: 8, color: C.sub }}>
               {filter === 'due' ? '내일 다시 확인해보세요!' : '＋ 버튼으로 첫 단어를 추가해보세요'}
             </div>
+          </div>
+        ) : isMobile ? (
+          <div style={s.cardList}>
+            {sorted.map(item => {
+              const li = Math.min(item.level, LV_COLORS.length - 1);
+              const due = isDue(item.nextReviewDate);
+              return (
+                <div key={item.id} style={s.mobileCard}>
+                  <div style={s.mobileCardTop}>
+                    <div style={s.mobileWord}>{item.word}</div>
+                    <span style={{
+                      ...s.lvChipMobile,
+                      backgroundColor: LV_COLORS[li] + '20',
+                      color: LV_COLORS[li],
+                    }}>
+                      {LV_LABELS[li]}
+                    </span>
+                  </div>
+
+                  <div style={{
+                    ...s.mobileDate,
+                    color: due ? C.danger : C.sub,
+                    fontWeight: due ? 700 : 500,
+                  }}>
+                    {due ? '📌 오늘 복습' : '📅 ' + fmtDate(item.nextReviewDate)}
+                  </div>
+
+                  {item.meaning && (
+                    <div style={s.mobileSection}>
+                      <div style={s.mobileLabel}>💡 의미</div>
+                      <div style={s.mobileMeaning}>{item.meaning}</div>
+                    </div>
+                  )}
+
+                  {item.example && (
+                    <div style={s.mobileSection}>
+                      <div style={s.mobileLabel}>🗣 예문</div>
+                      <div style={s.mobileExample}>{item.example}</div>
+                    </div>
+                  )}
+
+                  <div style={s.mobileBtnRow}>
+                    <button style={s.mobileBtnO} onClick={() => handleRemember(item)}>
+                      ✓ 외웠어요
+                    </button>
+                    <button style={s.mobileBtnX} onClick={() => handleForget(item)}>
+                      ✗ 못 외웠어요
+                    </button>
+                  </div>
+                  <div style={s.mobileBtnRow}>
+                    <button style={s.mobileBtnEdit} onClick={() => openEdit(item)}>
+                      ✏️ 수정
+                    </button>
+                    <button style={s.mobileBtnDel} onClick={() => handleDelete(item.id)}>
+                      🗑 삭제
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <table style={s.table}>
@@ -295,7 +376,7 @@ function VocabApp({ user }) {
 
       {editItem && (
         <div style={s.modalBg} onClick={() => setEditItem(null)}>
-          <div style={s.modal} onClick={e => e.stopPropagation()}>
+          <div style={isMobile ? s.modalMobile : s.modal} onClick={e => e.stopPropagation()}>
             <h2 style={s.modalTitle}>
               {editItem === 'new' ? '＋ 새 단어 추가' : '✏️ 단어 수정'}
             </h2>
@@ -380,14 +461,22 @@ const s = {
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  brand: { fontSize: 22, fontWeight: 800, letterSpacing: 0.5 },
-  headerRight: { display: 'flex', alignItems: 'center', gap: 16 },
+  headerMobile: {
+    backgroundColor: C.header,
+    color: '#FFF',
+    padding: '14px 16px',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  brand: { fontSize: 20, fontWeight: 800, letterSpacing: 0.5 },
+  headerRight: { display: 'flex', alignItems: 'center', gap: 12 },
   userEmail: { fontSize: 13, opacity: 0.9 },
   logoutBtn: {
     backgroundColor: 'rgba(255,255,255,0.2)',
     color: '#FFF',
     border: '1px solid rgba(255,255,255,0.3)',
-    padding: '8px 16px',
+    padding: '8px 14px',
     borderRadius: 8,
     cursor: 'pointer',
     fontSize: 13,
@@ -403,17 +492,27 @@ const s = {
     alignItems: 'center',
     borderBottom: `1px solid ${C.border}`,
   },
-  tabs: { display: 'flex', gap: 8 },
+  toolbarMobile: {
+    backgroundColor: C.card,
+    padding: '10px 14px',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottom: `1px solid ${C.border}`,
+    gap: 8,
+  },
+  tabs: { display: 'flex', gap: 6, flex: 1 },
   tab: {
-    padding: '8px 16px',
+    padding: '8px 14px',
     borderRadius: 8,
     border: `1.5px solid ${C.border}`,
     backgroundColor: 'transparent',
     color: C.sub,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: 600,
     cursor: 'pointer',
     fontFamily: 'inherit',
+    whiteSpace: 'nowrap',
   },
   tabActive: {
     backgroundColor: C.primaryLight,
@@ -432,13 +531,147 @@ const s = {
     fontWeight: 800,
     fontFamily: 'inherit',
   },
-
-  main: { padding: '24px 32px' },
-  empty: {
-    backgroundColor: C.card, borderRadius: 16,
-    padding: 60, textAlign: 'center',
+  addBtnMobile: {
+    backgroundColor: C.primary,
+    color: '#FFF',
+    border: 'none',
+    width: 44,
+    height: 40,
+    borderRadius: 10,
+    cursor: 'pointer',
+    fontSize: 20,
+    fontWeight: 800,
+    fontFamily: 'inherit',
+    flexShrink: 0,
   },
 
+  main: { padding: '24px 32px' },
+  mainMobile: { padding: '12px 12px 24px' },
+  empty: {
+    backgroundColor: C.card, borderRadius: 16,
+    padding: 40, textAlign: 'center',
+  },
+
+  // 모바일 카드
+  cardList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+  },
+  mobileCard: {
+    backgroundColor: C.card,
+    borderRadius: 14,
+    padding: 16,
+    boxShadow: `0 2px 8px ${C.shadow}`,
+    borderLeft: `4px solid ${C.primary}`,
+  },
+  mobileCardTop: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  mobileWord: {
+    fontSize: 17,
+    fontWeight: 800,
+    color: C.text,
+    flex: 1,
+    wordBreak: 'break-word',
+  },
+  lvChipMobile: {
+    display: 'inline-block',
+    padding: '4px 10px',
+    borderRadius: 8,
+    fontSize: 11,
+    fontWeight: 800,
+    flexShrink: 0,
+  },
+  mobileDate: {
+    fontSize: 12,
+    marginBottom: 12,
+  },
+  mobileSection: {
+    marginBottom: 10,
+  },
+  mobileLabel: {
+    fontSize: 11,
+    fontWeight: 800,
+    color: C.sub,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  mobileMeaning: {
+    fontSize: 14,
+    color: C.text,
+    lineHeight: 1.5,
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+  },
+  mobileExample: {
+    fontSize: 13,
+    color: C.muted,
+    fontStyle: 'italic',
+    lineHeight: 1.5,
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+  },
+  mobileBtnRow: {
+    display: 'flex',
+    gap: 8,
+    marginTop: 8,
+  },
+  mobileBtnO: {
+    flex: 1,
+    backgroundColor: C.successLight,
+    color: C.success,
+    border: `1.5px solid ${C.success}`,
+    borderRadius: 10,
+    padding: '10px',
+    cursor: 'pointer',
+    fontWeight: 800,
+    fontSize: 14,
+    fontFamily: 'inherit',
+  },
+  mobileBtnX: {
+    flex: 1,
+    backgroundColor: C.dangerLight,
+    color: C.danger,
+    border: `1.5px solid ${C.danger}`,
+    borderRadius: 10,
+    padding: '10px',
+    cursor: 'pointer',
+    fontWeight: 800,
+    fontSize: 14,
+    fontFamily: 'inherit',
+  },
+  mobileBtnEdit: {
+    flex: 1,
+    backgroundColor: C.primaryLight,
+    color: C.primary,
+    border: 'none',
+    borderRadius: 10,
+    padding: '8px',
+    cursor: 'pointer',
+    fontSize: 13,
+    fontWeight: 700,
+    fontFamily: 'inherit',
+  },
+  mobileBtnDel: {
+    flex: 1,
+    backgroundColor: C.dangerLight,
+    color: C.danger,
+    border: 'none',
+    borderRadius: 10,
+    padding: '8px',
+    cursor: 'pointer',
+    fontSize: 13,
+    fontWeight: 700,
+    fontFamily: 'inherit',
+  },
+
+  // 노트북 테이블 (기존)
   table: {
     width: '100%',
     backgroundColor: C.card,
@@ -461,7 +694,6 @@ const s = {
     whiteSpace: 'nowrap',
   },
   row: { borderBottom: `1px solid ${C.border}` },
-
   tdWord: {
     padding: '14px',
     fontSize: 14,
@@ -497,7 +729,6 @@ const s = {
     textAlign: 'center',
     verticalAlign: 'top',
   },
-
   tdAction: {
     padding: '14px 8px',
     verticalAlign: 'middle',
@@ -509,7 +740,6 @@ const s = {
     alignItems: 'center',
     gap: 4,
   },
-
   lvChip: {
     display: 'inline-block',
     padding: '3px 10px',
@@ -517,7 +747,6 @@ const s = {
     fontSize: 11,
     fontWeight: 800,
   },
-
   miniBtnO: {
     backgroundColor: C.successLight, color: C.success,
     border: `1px solid ${C.success}`, borderRadius: 6,
@@ -551,11 +780,13 @@ const s = {
     width: 56,
   },
 
+  // 모달
   modalBg: {
     position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: 'rgba(0,0,0,0.5)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     zIndex: 100,
+    padding: 16,
   },
   modal: {
     backgroundColor: C.card,
@@ -564,7 +795,16 @@ const s = {
     width: '90%',
     maxWidth: 540,
   },
-  modalTitle: { fontSize: 22, fontWeight: 800, color: C.text, marginTop: 0, marginBottom: 24 },
+  modalMobile: {
+    backgroundColor: C.card,
+    borderRadius: 16,
+    padding: 20,
+    width: '100%',
+    maxWidth: 540,
+    maxHeight: '90vh',
+    overflowY: 'auto',
+  },
+  modalTitle: { fontSize: 22, fontWeight: 800, color: C.text, marginTop: 0, marginBottom: 20 },
   field: { marginBottom: 16 },
   label: {
     display: 'block', fontSize: 13, fontWeight: 700,
@@ -580,7 +820,7 @@ const s = {
     fontFamily: 'inherit',
   },
   modalBtns: {
-    display: 'flex', gap: 12, marginTop: 24,
+    display: 'flex', gap: 12, marginTop: 20,
   },
   cancelBtn: {
     flex: 1, padding: '12px',
